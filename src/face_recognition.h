@@ -39,8 +39,8 @@ using anet_type = loss_metric<fc_no_bias<128,avg_pool_everything<
 
 typedef struct _face_recognition {
     anet_type *net;
-	zend_object std;
-    dlib::rand rnd;
+    dlib::rand *rnd;
+    zend_object std; // must be last: PHP stores the property table right after it
 } face_recognition;
 
 ZEND_BEGIN_ARG_INFO_EX(face_recognition_ctor_arginfo, 0, 0, 1)

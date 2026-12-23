@@ -4,6 +4,7 @@
 #include <zend_exceptions.h>
 
 #include <dlib/image_io.h>
+#include <memory>
 
 using namespace std;
 using namespace dlib;
@@ -33,8 +34,13 @@ PHP_METHOD(FaceRecognition, __construct)
 
     try {
         string face_recognition_model_path(sz_face_recognition_model_path, face_recognition_model_path_len);
-        fr->net = new anet_type;
-        deserialize(face_recognition_model_path) >> *(fr->net);
+        std::unique_ptr<anet_type> net(new anet_type);
+        std::unique_ptr<dlib::rand> rnd(new dlib::rand);
+        deserialize(face_recognition_model_path) >> *net;
+        delete fr->net;
+        delete fr->rnd;
+        fr->net = net.release();
+        fr->rnd = rnd.release();
     } catch (exception& e) {
         zend_throw_exception_ex(zend_ce_exception, 0, "%s", e.what());
         return;
@@ -70,7 +76,7 @@ PHP_METHOD(FaceRecognition, computeDescriptor)
     char *img_path;
     size_t img_path_len;
     zval *shape;
-    long num_jitters = 1;
+    zend_long num_jitters = 1;
 
     if (zend_parse_parameters_throw(ZEND_NUM_ARGS(), "pa|l", &img_path, &img_path_len, &shape, &num_jitters) == FAILURE){
         return;
@@ -112,7 +118,6 @@ PHP_METHOD(FaceRecognition, computeDescriptor)
     HashTable *parts_hash = Z_ARRVAL_P(parts_zval);
     HashPosition parts_pos;
     uint32_t parts_count = zend_hash_num_elements(parts_hash);
-    point parts_points[parts_count];
 
     if ((parts_count != 5) && (parts_count != 68)) {
         zend_throw_exception_ex(zend_ce_exception, 0,
@@ -120,6 +125,7 @@ PHP_METHOD(FaceRecognition, computeDescriptor)
         return;
     }
 
+    std::vector<point> parts(parts_count);
     for (zend_hash_internal_pointer_reset_ex(parts_hash, &parts_pos);
         zend_hash_has_more_elements_ex(parts_hash, &parts_pos) == SUCCESS;
         zend_hash_move_forward_ex(parts_hash, &parts_pos)
@@ -134,11 +140,11 @@ PHP_METHOD(FaceRecognition, computeDescriptor)
                     HashTable *part_hash = Z_ARRVAL_P(part_zval);
                     PARSE_POINT(x)
                     PARSE_POINT(y)
-                    if (num_index > parts_count) {
-                        zend_throw_exception_ex(zend_ce_exception, 0, "Internal error, bad parsing of parts array");
+                    if (num_index >= parts_count) {
+                        zend_throw_exception_ex(zend_ce_exception, 0, "Parts array must be indexed sequentially from 0");
                         return;
                     }
-                    parts_points[num_index] = point(x, y);
+                    parts[num_index] = point(x, y);
                 } else {
                     zend_throw_exception_ex(zend_ce_exception, 0, "Values from parts array must be arrays with \"x\" and \"y\" keys");
                     return;
@@ -151,13 +157,13 @@ PHP_METHOD(FaceRecognition, computeDescriptor)
         }
     }
 
-    std::vector<point> parts;
-    for (unsigned int i = 0; i < parts_count; i++) {
-        parts.push_back(parts_points[i]);
+    face_recognition *fr = Z_FACE_RECOGNITION_P(getThis());
+    if (fr->net == nullptr) {
+        zend_throw_exception_ex(zend_ce_exception, 0, "FaceRecognition object is not initialized");
+        return;
     }
 
     try {
-        face_recognition *fr = Z_FACE_RECOGNITION_P(getThis());
         full_object_detection fod(rect, parts);
         matrix<rgb_pixel> img;
         load_image(img, img_path);
@@ -174,7 +180,7 @@ PHP_METHOD(FaceRecognition, computeDescriptor)
             face_descriptor = face_descriptors[0];
         } else {
             matrix<rgb_pixel>& face_chip = face_chips[0];
-            face_descriptor = mean(mat(fr->net->operator()(pdlib_jitter_image(face_chip, num_jitters, fr->rnd), 16)));
+            face_descriptor = mean(mat(fr->net->operator()(pdlib_jitter_image(face_chip, num_jitters, *fr->rnd), 16)));
         }
 
         for (auto& d : face_descriptor) {

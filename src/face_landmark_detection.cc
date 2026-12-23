@@ -9,6 +9,7 @@
 #include <dlib/image_processing.h>
 #include <dlib/image_io.h>
 #include <iostream>
+#include <memory>
 
 #define ARRAY_NAME_WITH_INDEX(name, index) name##index
 
@@ -91,8 +92,10 @@ PHP_METHOD(FaceLandmarkDetection, __construct)
     // Load predictor model from given path
     try {
         string shape_predictor_file_path(sz_shape_predictor_file_path, shape_predictor_file_path_len);
-        fld->sp = new shape_predictor;
-        deserialize(shape_predictor_file_path) >> *(fld->sp);
+        std::unique_ptr<shape_predictor> sp(new shape_predictor);
+        deserialize(shape_predictor_file_path) >> *sp;
+        delete fld->sp;
+        fld->sp = sp.release();
     } catch (exception& e) {
         zend_throw_exception_ex(zend_ce_exception, 0, "%s", e.what());
         return;
@@ -132,10 +135,15 @@ PHP_METHOD(FaceLandmarkDetection, detect)
     PARSE_BOUNDING_BOX_EDGE(left)
     PARSE_BOUNDING_BOX_EDGE(right)
 
+    face_landmark_detection *fld = Z_FACE_LANDMARK_DETECTION_P(getThis());
+    if (fld->sp == nullptr) {
+        zend_throw_exception_ex(zend_ce_exception, 0, "FaceLandmarkDetection object is not initialized");
+        return;
+    }
+
     try {
         // Load image and execute shape predictor on it.
         //
-        face_landmark_detection *fld = Z_FACE_LANDMARK_DETECTION_P(getThis());
         load_image(img, img_path);
         rectangle rct(left, top, right, bottom);
         full_object_detection shape = fld->sp->operator()(img, rct);

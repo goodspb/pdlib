@@ -7,6 +7,7 @@
 #include <dlib/image_io.h>
 #include <dlib/dnn.h>
 #include <iostream>
+#include <memory>
 
 using namespace dlib;
 using namespace std;
@@ -37,9 +38,10 @@ PHP_METHOD(CnnFaceDetection, __construct)
 	try {
 		string cnn_face_detection_model_path(
 				sz_cnn_face_detection_model_path, cnn_face_detection_model_path_len);
-		net_type *pnet = new net_type;
-		deserialize(cnn_face_detection_model_path) >> *pnet;
-		cfd->net = pnet;
+		std::unique_ptr<net_type> net(new net_type);
+		deserialize(cnn_face_detection_model_path) >> *net;
+		delete cfd->net;
+		cfd->net = net.release();
 	} catch (exception& e) {
 		zend_throw_exception_ex(zend_ce_exception, 0, "%s", e.what());
 		return;
@@ -50,15 +52,24 @@ PHP_METHOD(CnnFaceDetection, detect)
 {
 	char *img_path;
 	size_t img_path_len;
-	long upsample_num = 0;
+	zend_long upsample_num = 0;
 
 	if (zend_parse_parameters_throw(ZEND_NUM_ARGS(), "p|l", &img_path, &img_path_len, &upsample_num) == FAILURE){
 		RETURN_FALSE;
 	}
 
-	try {
-		cnn_face_detection *cfd = Z_CNN_FACE_DETECTION_P(getThis());
+	if (upsample_num < 0) {
+		zend_throw_exception_ex(zend_ce_exception, 0, "upsample_num must not be negative");
+		return;
+	}
 
+	cnn_face_detection *cfd = Z_CNN_FACE_DETECTION_P(getThis());
+	if (cfd->net == nullptr) {
+		zend_throw_exception_ex(zend_ce_exception, 0, "CnnFaceDetection object is not initialized");
+		return;
+	}
+
+	try {
 		pyramid_down<2> pyr;
 		matrix<rgb_pixel> img;
 		load_image(img, img_path);

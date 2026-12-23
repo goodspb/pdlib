@@ -9,6 +9,11 @@
 
 using namespace std;
 
+static inline bool pdlib_is_number(const zval *value)
+{
+	return Z_TYPE_P(value) == IS_LONG || Z_TYPE_P(value) == IS_DOUBLE;
+}
+
 PHP_FUNCTION(dlib_vector_length)
 {
 	zval *x_arg, *y_arg;
@@ -35,7 +40,20 @@ PHP_FUNCTION(dlib_vector_length)
 		elem_x = zend_hash_index_find(Z_ARRVAL_P(x_arg), i);
 		elem_y = zend_hash_index_find(Z_ARRVAL_P(y_arg), i);
 
-		sum += (Z_DVAL_P(elem_x) - Z_DVAL_P(elem_y))*(Z_DVAL_P(elem_x) - Z_DVAL_P(elem_y));
+		if (elem_x == nullptr || elem_y == nullptr) {
+			zend_throw_exception_ex(zend_ce_exception, 0, "Arrays must be indexed sequentially from 0");
+			return;
+		}
+
+		ZVAL_DEREF(elem_x);
+		ZVAL_DEREF(elem_y);
+		if (!pdlib_is_number(elem_x) || !pdlib_is_number(elem_y)) {
+			zend_throw_exception_ex(zend_ce_exception, 0, "Array elements must be of type int or float");
+			return;
+		}
+
+		const double diff = zval_get_double(elem_x) - zval_get_double(elem_y);
+		sum += diff * diff;
 	}
 
 	RETURN_DOUBLE(sqrt(sum));
