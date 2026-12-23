@@ -91,6 +91,7 @@ jobs:
         env:
           NO_INTERACTION: '1'
           REPORT_EXIT_STATUS: '1'
+          SKIP_ONLINE_TESTS: '0' # PHP 8.4+ skips online tests unless this is set
         run: |
           mkdir -p .models
           export TEST_PHP_EXECUTABLE="$(command -v php)"
