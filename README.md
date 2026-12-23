@@ -1,5 +1,11 @@
 # PDlib - A PHP extension for Dlib
 
+[![Tests](https://github.com/goodspb/pdlib/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/goodspb/pdlib/actions/workflows/tests.yml)
+[![Latest release](https://img.shields.io/github/v/release/goodspb/pdlib)](https://github.com/goodspb/pdlib/releases/latest)
+[![PHP 7.4+](https://img.shields.io/badge/PHP-7.4%2B-777BB4?logo=php&logoColor=white)](#requirements)
+[![dlib 19.13+](https://img.shields.io/badge/dlib-19.13%2B-008000)](#requirements)
+[![License](https://img.shields.io/github/license/goodspb/pdlib)](LICENSE)
+
 ## Requirements
 - Dlib 19.13+
 - PHP 7.4+
