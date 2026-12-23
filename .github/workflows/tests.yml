@@ -1,0 +1,76 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: PHP ${{ matrix.php }} / dlib ${{ matrix.dlib }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5']
+        dlib: ['v20.1']
+        include:
+          - php: '8.1'
+            dlib: 'v19.24'
+          - php: '8.5'
+            dlib: 'v19.24.9'
+    env:
+      DLIB_PREFIX: ${{ github.workspace }}/.dlib
+      PKG_CONFIG_PATH: ${{ github.workspace }}/.dlib/lib/pkgconfig
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: bz2
+          tools: phpize, php-config
+          coverage: none
+
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake pkg-config libx11-dev libopenblas-dev liblapack-dev libjpeg-dev libpng-dev
+
+      - name: Cache dlib
+        id: dlib
+        uses: actions/cache@v4
+        with:
+          path: .dlib
+          key: dlib-${{ matrix.dlib }}-ubuntu-24.04-v1
+
+      - name: Build dlib
+        if: steps.dlib.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch "${{ matrix.dlib }}" https://github.com/davisking/dlib.git "$RUNNER_TEMP/dlib"
+          cmake -S "$RUNNER_TEMP/dlib/dlib" -B "$RUNNER_TEMP/dlib-build" \
+            -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$DLIB_PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
+            -DUSE_AVX_INSTRUCTIONS=OFF -DDLIB_USE_FFMPEG=OFF
+          cmake --build "$RUNNER_TEMP/dlib-build" --parallel "$(nproc)" --target install
+
+      - name: Build extension
+        run: |
+          phpize
+          ./configure --with-pdlib
+          make -j"$(nproc)"
+
+      # Every test skips itself when the extension is missing, so check that it loads.
+      - name: Check that the extension loads
+        run: php -d extension="$PWD/modules/pdlib.so" -r 'exit(extension_loaded("pdlib") ? 0 : 1);'
+
+      - name: Run tests
+        env:
+          NO_INTERACTION: '1'
+          REPORT_EXIT_STATUS: '1'
+        run: make test TESTS="-q --show-diff tests"
