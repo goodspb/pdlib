@@ -151,7 +151,10 @@ jobs:
           gh attestation verify --owner php "$RUNNER_TEMP/pie.phar"
 
       - name: Install with PIE
-        run: php "$RUNNER_TEMP/pie.phar" install --no-interaction -j2
+        # PIE refuses to call sudo itself without an interactive terminal.
+        run: |
+          sudo env PATH="$PATH" PKG_CONFIG_PATH="$PKG_CONFIG_PATH" COMPOSER_ALLOW_SUPERUSER=1 \
+            php "$RUNNER_TEMP/pie.phar" install --no-interaction -j2
 
       - name: Check that PIE enabled the extension
         run: |
