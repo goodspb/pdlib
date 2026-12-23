@@ -37,6 +37,28 @@ sudo make install
 
 ## Installation
 
+Install [dlib](#dependencies) first, whichever method you choose.
+
+Compiling pdlib needs a lot of memory. If the build is killed or the machine becomes unresponsive, use fewer parallel jobs (`-j1`).
+
+### With PIE
+
+[PIE](https://github.com/php/pie) is the official installer for PHP extensions. It downloads, compiles, installs and enables pdlib:
+
+```bash
+pie install -j1 goodspb/pdlib
+```
+
+If dlib is installed in a custom location, set `PKG_CONFIG_PATH`:
+
+```bash
+PKG_CONFIG_PATH=/usr/local/lib/pkgconfig pie install -j1 goodspb/pdlib
+```
+
+PIE itself needs PHP 8.1 or later. To install pdlib for another PHP version, add `--with-php-config=/path/to/php-config`.
+
+### From source
+
 ```bash
 git clone https://github.com/goodspb/pdlib.git
 cd pdlib
@@ -49,6 +71,8 @@ sudo make install
 ```
 
 ### Configure PHP installation
+
+PIE normally does this for you. After installing from source:
 
 ```bash
 vim youpath/php.ini

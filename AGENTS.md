@@ -14,6 +14,7 @@ Supported: PHP 7.4+ and dlib 19.13+. CI covers PHP 7.4 to 8.5 with dlib 19.24 an
 - `php_pdlib.h`: version constant and shared macros
 - `src/<feature>.{h,cc}`: one pair per feature; the header holds the arginfo, the source holds the implementation
 - `tests/*.phpt`: PHP tests
+- `composer.json`: package definition for [PIE](https://github.com/php/pie), the PHP extension installer
 - `config.m4`: build configuration for Linux, macOS and BSD
 - `.github/workflows/tests.yml`: CI
 
@@ -71,4 +72,5 @@ When adding a source file, also add it to `pdlib_src_files` in `config.m4`. Matc
 - Use conventional commit messages: `fix:`, `feat:`, `docs:`, `ci:`, `test:`.
 - Do not add AI attribution or co-author lines to commits, pull requests or release notes.
 - Work on a branch and open a pull request; merge once CI is green.
-- The version appears in `php_pdlib.h`, `config.m4` and `tests/version.phpt`. Update all three before creating the release tag.
+- The version appears in `php_pdlib.h`, `config.m4` and `tests/version.phpt`. Update all three before creating the release tag. `composer.json` has no version; Packagist reads it from the tag.
+- To support a new PHP version, first add it to the CI matrix, then raise the upper bound of `php` in `composer.json`.
