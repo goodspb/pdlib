@@ -28,7 +28,7 @@ jobs:
       DLIB_PREFIX: ${{ github.workspace }}/.dlib
       PKG_CONFIG_PATH: ${{ github.workspace }}/.dlib/lib/pkgconfig
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: shivammathur/setup-php@v2
         with:
@@ -44,7 +44,7 @@ jobs:
 
       - name: Restore cached dlib
         id: dlib
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .dlib
           key: dlib-${{ matrix.dlib }}-ubuntu-24.04-v1
@@ -62,7 +62,7 @@ jobs:
       # Saved right after the build so that a failing test does not discard it.
       - name: Cache dlib
         if: steps.dlib.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .dlib
           key: ${{ steps.dlib.outputs.cache-primary-key }}
@@ -78,8 +78,28 @@ jobs:
         run: |
           php -d extension="$PWD/modules/pdlib.so" -r 'exit(extension_loaded("pdlib") ? 0 : 1);'
 
+      - name: Cache face recognition models
+        uses: actions/cache@v5
+        with:
+          path: .models
+          key: dlib-models-v1
+
+      # "make test" ignores the system php.ini and so runs without bz2, which the
+      # face recognition test needs. Load both extensions explicitly instead.
       - name: Run tests
+        shell: bash
         env:
           NO_INTERACTION: '1'
           REPORT_EXIT_STATUS: '1'
-        run: make test TESTS="-q --show-diff tests"
+        run: |
+          mkdir -p .models
+          export TEST_PHP_EXECUTABLE="$(command -v php)"
+          php run-tests.php -n -q --show-diff \
+            -d extension=bz2 \
+            -d extension="$PWD/modules/pdlib.so" \
+            -d sys_temp_dir="$PWD/.models" \
+            tests | tee test-output.txt
+          if grep -aq 'SKIP.*\.phpt' test-output.txt; then
+            echo "::error::Some tests were skipped"
+            exit 1
+          fi
