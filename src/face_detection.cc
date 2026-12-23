@@ -15,11 +15,17 @@ PHP_FUNCTION(dlib_face_detection)
 {
     char  *img_path;
     size_t  img_path_len;
-    long upsample_num = 0;
+    zend_long upsample_num = 0;
 
     if (zend_parse_parameters_throw(ZEND_NUM_ARGS(), "p|l", &img_path, &img_path_len, &upsample_num) == FAILURE) {
         RETURN_FALSE;
     }
+
+    if (upsample_num < 0) {
+        zend_throw_exception_ex(zend_ce_exception, 0, "upsample_num must not be negative");
+        return;
+    }
+
     try {
         frontal_face_detector detector = get_frontal_face_detector();
 

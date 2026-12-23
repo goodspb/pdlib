@@ -1,9 +1,15 @@
 # PDlib - A PHP extension for Dlib
 
+[![Tests](https://github.com/goodspb/pdlib/actions/workflows/tests.yml/badge.svg?branch=master)](https://github.com/goodspb/pdlib/actions/workflows/tests.yml)
+[![Latest release](https://img.shields.io/github/v/release/goodspb/pdlib)](https://github.com/goodspb/pdlib/releases/latest)
+[![PHP 7.4+](https://img.shields.io/badge/PHP-7.4%2B-777BB4?logo=php&logoColor=white)](#requirements)
+[![dlib 19.13+](https://img.shields.io/badge/dlib-19.13%2B-008000)](#requirements)
+[![License](https://img.shields.io/github/license/goodspb/pdlib)](LICENSE)
+
 ## Requirements
 - Dlib 19.13+
-- PHP 7.0+
-- C++14
+- PHP 7.4+
+- C++17 compiler
 - libx11-dev (on Ubuntu: `sudo apt-get install libx11-dev`)
 
 ## Recommended
@@ -102,7 +108,7 @@ If you want to use HOG based approach:
 <?php
 
 // face detection
-detected_faces = dlib_face_detection("image.jpg");
+$detected_faces = dlib_face_detection("image.jpg");
 // $detected_faces is indexed array, where values are assoc arrays with "top", "bottom", "left" and "right" values
 ```
 
@@ -123,7 +129,9 @@ CNN model can get you slightly better results, but is much, much more demanding 
 <?php
 
 // face landmark detection
-$landmarks = dlib_face_landmark_detection("~/a.jpg");
+// You can download a trained facial shape predictor from:
+// http://dlib.net/files/shape_predictor_68_face_landmarks.dat.bz2
+$landmarks = dlib_face_landmark_detection("path/to/shape/predictor/model", "path/to/image.jpg");
 var_dump($landmarks);
 ```
 

@@ -47,13 +47,13 @@ if test "$PHP_PDLIB" != "no"; then
   PHP_EVAL_LIBLINE($LIBDLIB_LIBDIR, PDLIB_SHARED_LIBADD)
   PHP_EVAL_INCLINE($LIBDLIB_CFLAGS)
 
-  dnl using C++14
-  PHP_NEW_EXTENSION(pdlib, $pdlib_src_files, $ext_shared,, -DZEND_ENABLE_STATIC_TSRMLS_CACHE=1 -std=c++14, cxx)
+  dnl using C++17 (required by dlib 20.1+)
+  PHP_NEW_EXTENSION(pdlib, $pdlib_src_files, $ext_shared,, -DZEND_ENABLE_STATIC_TSRMLS_CACHE=1 -std=c++17, cxx)
 fi
 
 AC_CONFIG_COMMANDS_POST([
   echo ""
-  echo "Build configuration for PDlib v1.0.2 done correctly."
+  echo "Build configuration for PDlib v1.2.0 done correctly."
   echo ""
   echo "  dlib version: $LIBDLIB_VERSON"
   echo ""
