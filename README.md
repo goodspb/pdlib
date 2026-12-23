@@ -2,7 +2,7 @@
 
 ## Requirements
 - Dlib 19.13+
-- PHP 7.0+
+- PHP 7.4+
 - C++17 compiler
 - libx11-dev (on Ubuntu: `sudo apt-get install libx11-dev`)
 
