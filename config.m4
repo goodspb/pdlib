@@ -53,7 +53,7 @@ fi
 
 AC_CONFIG_COMMANDS_POST([
   echo ""
-  echo "Build configuration for PDlib v1.2.0 done correctly."
+  echo "Build configuration for PDlib v1.2.1 done correctly."
   echo ""
   echo "  dlib version: $LIBDLIB_VERSON"
   echo ""

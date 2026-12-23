@@ -104,3 +104,58 @@ jobs:
             echo "::error::Some tests were skipped"
             exit 1
           fi
+
+  pie:
+    name: PIE install (PHP ${{ matrix.php }} ${{ matrix.ts }})
+    needs: test # reuses the dlib build cached by the test job
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.5']
+        ts: [nts, zts]
+    env:
+      PKG_CONFIG_PATH: ${{ github.workspace }}/.dlib/lib/pkgconfig
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer, phpize, php-config
+          coverage: none
+        env:
+          phpts: ${{ matrix.ts }}
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libx11-dev libopenblas-dev liblapack-dev libjpeg-dev libpng-dev
+
+      - name: Restore cached dlib
+        uses: actions/cache/restore@v5
+        with:
+          path: .dlib
+          key: dlib-v20.1-ubuntu-24.04-v1
+          fail-on-cache-miss: true
+
+      - name: Download PIE
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo php/pie --pattern pie.phar --dir "$RUNNER_TEMP"
+          gh attestation verify --owner php "$RUNNER_TEMP/pie.phar"
+
+      - name: Install with PIE
+        # PIE refuses to call sudo itself without an interactive terminal.
+        run: |
+          sudo env PATH="$PATH" PKG_CONFIG_PATH="$PKG_CONFIG_PATH" COMPOSER_ALLOW_SUPERUSER=1 \
+            php "$RUNNER_TEMP/pie.phar" install --no-interaction -j2
+
+      - name: Check that PIE enabled the extension
+        run: |
+          php -r 'exit(extension_loaded("pdlib") && dlib_vector_length([0, 0], [3, 4]) === 5.0 ? 0 : 1);'

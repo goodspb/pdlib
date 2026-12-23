@@ -1,0 +1,19 @@
+{
+    "name": "goodspb/pdlib",
+    "description": "PHP extension for dlib: face detection, face landmarks, face recognition and clustering",
+    "type": "php-ext",
+    "license": "MIT",
+    "keywords": ["dlib", "face-detection", "face-recognition", "face-landmarks", "machine-learning"],
+    "homepage": "https://github.com/goodspb/pdlib",
+    "support": {
+        "issues": "https://github.com/goodspb/pdlib/issues",
+        "source": "https://github.com/goodspb/pdlib"
+    },
+    "require": {
+        "php": ">=7.4,<8.6"
+    },
+    "php-ext": {
+        "extension-name": "pdlib",
+        "os-families-exclude": ["windows"]
+    }
+}
