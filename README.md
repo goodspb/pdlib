@@ -7,95 +7,159 @@
 [![License](https://img.shields.io/github/license/goodspb/pdlib)](LICENSE)
 
 ## Requirements
-- Dlib 19.13+
-- PHP 7.4+
+- PHP 7.4+ and its development files (`phpize`)
+- Dlib 19.13+, installed as a shared library
 - C++17 compiler
-- libx11-dev (on Ubuntu: `sudo apt-get install libx11-dev`)
+- pkg-config
 
-## Recommended
-- BLAS library  
-If no BLAS library found - dlib's built in BLAS will be used.
-However, if you install an optimized BLAS such as OpenBLAS or the Intel MKL your code
-will run faster.  On Ubuntu you can install OpenBLAS by executing:
-`sudo apt-get install libopenblas-dev liblapack-dev`
+X11 is not needed.
 
-## Dependencies
+## Installation
 
-### Dlib
+pdlib needs dlib, so there are two steps:
 
-Install Dlib as shared library
+1. [Install dlib](#step-1-install-dlib)
+2. [Install pdlib](#step-2-install-pdlib)
+
+## Step 1: Install dlib
+
+| System | How to install dlib |
+|---|---|
+| Ubuntu 24.04, Debian 13 | [System package](#ubuntu-and-debian) |
+| FreeBSD 14 | [System package](#freebsd) |
+| Alpine 3.25 | [Build from source](#build-dlib-from-source) |
+| Other systems | System package if there is one, otherwise [build from source](#build-dlib-from-source) |
+
+CI tests pdlib on the systems named in this table.
+
+### Ubuntu and Debian
 
 ```bash
-git clone https://github.com/davisking/dlib.git
+sudo apt-get install libdlib-dev
+```
+
+### FreeBSD
+
+```bash
+pkg install dlib-cpp
+```
+
+The package is called `dlib-cpp`; `dlib` is an unrelated library for the D language.
+
+### Build dlib from source
+
+First install the build tools and libraries. OpenBLAS is optional, but makes dlib faster.
+
+On Ubuntu and Debian:
+
+```bash
+sudo apt-get install g++ make cmake git libopenblas-dev liblapack-dev libjpeg-dev libpng-dev
+```
+
+On Alpine:
+
+```bash
+apk add g++ make cmake git openblas-dev libjpeg-turbo-dev libpng-dev
+```
+
+Then build dlib as a shared library. Leave out `sudo` if you are root, for example in a Docker container:
+
+```bash
+git clone --depth 1 --branch v20.1 https://github.com/davisking/dlib.git
 cd dlib/dlib
 mkdir build
 cd build
-cmake -DBUILD_SHARED_LIBS=ON ..
+cmake -DBUILD_SHARED_LIBS=ON -DCMAKE_INSTALL_LIBDIR=lib ..
 make
 sudo make install
 ```
 
-## Installation
+## Step 2: Install pdlib
 
-Install [dlib](#dependencies) first, whichever method you choose.
+### Install the build tools
 
-Compiling pdlib needs a lot of memory. If the build is killed or the machine becomes unresponsive, use fewer parallel jobs (`-j1`).
+pdlib is compiled on your machine, which needs a compiler, pkg-config and the PHP development files.
 
-### With PIE
+| System | Command |
+|---|---|
+| Ubuntu, Debian | `sudo apt-get install g++ make pkg-config php-cli php-dev` |
+| FreeBSD | `pkg install autoconf pkgconf php84` |
+| Alpine (official PHP Docker images) | `apk add $PHPIZE_DEPS` |
 
-[PIE](https://github.com/php/pie) is the official installer for PHP extensions. It downloads, compiles, installs and enables pdlib:
+`php-dev` and `php84` are examples. Use the package for your PHP version, such as `php8.4-dev` or `php83`.
+
+Then choose one of the two methods below. Compiling needs a lot of memory, so both use a single job. With plenty of free memory, a higher `-j` is faster.
+
+### Option A: With PIE (recommended)
+
+[PIE](https://github.com/php/pie) is the official installer for PHP extensions. It downloads, compiles, installs and enables pdlib. Install PIE first; on FreeBSD, use `pkg install php84-pie`.
 
 ```bash
 pie install -j1 goodspb/pdlib
 ```
 
-If dlib is installed in a custom location, set `PKG_CONFIG_PATH`:
-
-```bash
-PKG_CONFIG_PATH=/usr/local/lib/pkgconfig pie install -j1 goodspb/pdlib
-```
-
 PIE itself needs PHP 8.1 or later. To install pdlib for another PHP version, add `--with-php-config=/path/to/php-config`.
 
-### From source
+### Option B: From source
 
 ```bash
 git clone https://github.com/goodspb/pdlib.git
 cd pdlib
 phpize
-./configure --enable-debug
-# you may need to indicate the dlib install location
-# PKG_CONFIG_PATH=/usr/local/lib/pkgconfig ./configure --enable-debug
-make
+./configure
+make -j1
 sudo make install
 ```
 
-### Configure PHP installation
+Then enable the extension in your `php.ini`:
 
-PIE normally does this for you. After installing from source:
+```ini
+extension=pdlib.so
+```
+
+### Docker
+
+This Dockerfile uses the dlib package of Debian and installs pdlib with PIE:
+
+```dockerfile
+FROM php:8.4-cli-trixie
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libdlib-dev unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=ghcr.io/php/pie:bin /pie /usr/local/bin/pie
+RUN pie install -j1 goodspb/pdlib
+```
+
+It needs pdlib 1.3.0 or later. For PHP-FPM, use `php:8.4-fpm-trixie`.
+
+### If dlib is not found
+
+If the build stops with `dlib-1 not found`, dlib is in a location that pkg-config does not search. Set `PKG_CONFIG_PATH` to the directory that contains `dlib-1.pc`, then try again:
 
 ```bash
-vim youpath/php.ini
+export PKG_CONFIG_PATH=/usr/local/lib/pkgconfig
 ```
 
-Append the content below into `php.ini`
+### Check the installation
 
-```
-[pdlib]
-extension="pdlib.so"
+```bash
+php --ri pdlib
 ```
 
 ## Tests
 
-For tests, you will need to have bz2 extension installed. On Ubuntu, it boils to:
+The face recognition test needs the bz2 extension (`php-bz2` on Ubuntu and Debian, `php84-bz2` on FreeBSD) and downloads its models from dlib.net on the first run.
+
+After compiling from source, run:
+
 ```bash
-sudo apt-get install php-bz2
+SKIP_ONLINE_TESTS=0 NO_INTERACTION=1 TEST_PHP_EXECUTABLE="$(command -v php)" \
+  php run-tests.php -n -q --show-diff -d extension=bz2 -d extension="$PWD/modules/pdlib.so" tests
 ```
 
-After you successfully compiled everything, just run:
-```bash
-make test
-```
+Leave out `-d extension=bz2` if bz2 is built into your PHP. `make test` also works, but it can skip the face recognition test.
 
 ## Usage
 
@@ -154,10 +218,12 @@ CNN model can get you slightly better results, but is much, much more demanding 
 
 // face landmark detection
 // You can download a trained facial shape predictor from:
-// http://dlib.net/files/shape_predictor_68_face_landmarks.dat.bz2
+// http://dlib.net/files/shape_predictor_5_face_landmarks.dat.bz2
 $landmarks = dlib_face_landmark_detection("path/to/shape/predictor/model", "path/to/image.jpg");
 var_dump($landmarks);
 ```
+
+dlib also offers a [68 point model](http://dlib.net/files/shape_predictor_68_face_landmarks.dat.bz2). The license of its training data excludes commercial use; see [dlib-models](https://github.com/davisking/dlib-models#shape_predictor_68_face_landmarksdatbz2) before using it.
 
 Additionally, you can also use class-based approach:
 ```php

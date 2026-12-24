@@ -40,24 +40,18 @@ jobs:
       - name: Install system libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake pkg-config libx11-dev libopenblas-dev liblapack-dev libjpeg-dev libpng-dev
+          sudo apt-get install -y cmake pkg-config libopenblas-dev liblapack-dev libjpeg-dev libpng-dev
 
       - name: Restore cached dlib
         id: dlib
         uses: actions/cache/restore@v5
         with:
           path: .dlib
-          key: dlib-${{ matrix.dlib }}-ubuntu-24.04-v1
+          key: dlib-${{ matrix.dlib }}-ubuntu-24.04-nogui-v1
 
       - name: Build dlib
         if: steps.dlib.outputs.cache-hit != 'true'
-        run: |
-          git clone --depth 1 --branch "${{ matrix.dlib }}" https://github.com/davisking/dlib.git "$RUNNER_TEMP/dlib"
-          cmake -S "$RUNNER_TEMP/dlib/dlib" -B "$RUNNER_TEMP/dlib-build" \
-            -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX="$DLIB_PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
-            -DUSE_AVX_INSTRUCTIONS=OFF -DDLIB_USE_FFMPEG=OFF
-          cmake --build "$RUNNER_TEMP/dlib-build" --parallel "$(nproc)" --target install
+        run: .github/build-dlib.sh "${{ matrix.dlib }}" "$DLIB_PREFIX"
 
       # Saved right after the build so that a failing test does not discard it.
       - name: Cache dlib
@@ -73,10 +67,42 @@ jobs:
           ./configure --with-pdlib
           make -j"$(nproc)"
 
-      # Every test skips itself when the extension is missing, so check that it loads.
-      - name: Check that the extension loads
+      - name: Cache face recognition models
+        uses: actions/cache@v5
+        with:
+          path: .models
+          key: dlib-models-v1
+
+      - name: Run tests
+        run: .github/run-tests.sh
+
+  distro:
+    name: ${{ matrix.image }} (distribution packages)
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:24.04', 'debian:trixie']
+    steps:
+      - uses: actions/checkout@v5
+
+      # Keep this minimal so that missing dependencies show up. ca-certificates and zstd are
+      # for downloading and caching the models.
+      - name: Install PHP and dlib from the distribution
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          php -d extension="$PWD/modules/pdlib.so" -r 'exit(extension_loaded("pdlib") ? 0 : 1);'
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            g++ make pkg-config php-cli php-dev php-bz2 libdlib-dev ca-certificates zstd
+
+      - name: Build extension
+        run: |
+          phpize
+          ./configure --with-pdlib
+          make -j"$(nproc)"
 
       - name: Cache face recognition models
         uses: actions/cache@v5
@@ -84,26 +110,118 @@ jobs:
           path: .models
           key: dlib-models-v1
 
-      # "make test" ignores the system php.ini and so runs without bz2, which the
-      # face recognition test needs. Load both extensions explicitly instead.
       - name: Run tests
-        shell: bash
-        env:
-          NO_INTERACTION: '1'
-          REPORT_EXIT_STATUS: '1'
-          SKIP_ONLINE_TESTS: '0' # PHP 8.4+ skips online tests unless this is set
+        run: .github/run-tests.sh
+
+  freebsd:
+    name: FreeBSD 14 (PHP 8.4, packages)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      # The virtual machine cannot save the cache, so only restore it here. The
+      # tests download the models when it is empty.
+      - name: Restore cached face recognition models
+        uses: actions/cache/restore@v5
+        with:
+          path: .models
+          key: dlib-models-v1
+
+      # Clang and libc++ instead of GCC and libstdc++.
+      - name: Build and test
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          release: '14'
+          copyback: false
+          prepare: |
+            pkg install -y autoconf bash pkgconf php84 php84-bz2 php84-pie dlib-cpp
+          run: |
+            set -e
+            phpize
+            ./configure --with-pdlib
+            make -j"$(nproc)"
+            ldd modules/pdlib.so
+            .github/run-tests.sh
+            # Start again from clean sources and install with PIE.
+            phpize --clean
+            pie install --no-interaction -j2
+            php -r 'exit(extension_loaded("pdlib") && dlib_vector_length([0, 0], [3, 4]) === 5.0 ? 0 : 1);'
+
+  # Alpine uses musl instead of glibc. Its stable releases have no dlib package,
+  # so dlib is built from source.
+  alpine:
+    name: Alpine 3.25 (PHP 8.4 / dlib v20.1)
+    runs-on: ubuntu-24.04
+    container: php:8.4-cli-alpine3.25
+    timeout-minutes: 45
+    env:
+      DLIB_VERSION: v20.1
+      # Inside the container the workspace has another path than on the runner.
+      DLIB_PREFIX: /opt/dlib
+      PKG_CONFIG_PATH: /opt/dlib/lib/pkgconfig
+    steps:
+      # bash, git, grep, tar and zstd are for the CI scripts and actions.
+      - name: Install system libraries
         run: |
-          mkdir -p .models
-          export TEST_PHP_EXECUTABLE="$(command -v php)"
-          php run-tests.php -n -q --show-diff \
-            -d extension=bz2 \
-            -d extension="$PWD/modules/pdlib.so" \
-            -d sys_temp_dir="$PWD/.models" \
-            tests | tee test-output.txt
-          if grep -aq 'SKIP.*\.phpt' test-output.txt; then
-            echo "::error::Some tests were skipped"
-            exit 1
-          fi
+          apk add --no-cache $PHPIZE_DEPS cmake openblas-dev libjpeg-turbo-dev libpng-dev \
+            bzip2-dev bash git grep tar zstd
+          docker-php-ext-install bz2
+
+      - uses: actions/checkout@v5
+
+      - name: Restore cached dlib
+        id: dlib
+        uses: actions/cache/restore@v5
+        with:
+          path: /opt/dlib
+          key: dlib-v20.1-alpine-3.25-nogui-v1
+
+      - name: Build dlib
+        if: steps.dlib.outputs.cache-hit != 'true'
+        run: .github/build-dlib.sh "$DLIB_VERSION" "$DLIB_PREFIX"
+
+      - name: Cache dlib
+        if: steps.dlib.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: /opt/dlib
+          key: ${{ steps.dlib.outputs.cache-primary-key }}
+
+      - name: Build extension
+        run: |
+          phpize
+          ./configure --with-pdlib
+          make -j"$(nproc)"
+
+      - name: Cache face recognition models
+        uses: actions/cache@v5
+        with:
+          path: .models
+          key: dlib-models-v1
+
+      - name: Run tests
+        run: .github/run-tests.sh
+
+  # Builds the Dockerfile from the README, but with the source of this commit.
+  docker:
+    name: Dockerfile from the README
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build image
+        run: |
+          .github/readme-dockerfile.sh > "$RUNNER_TEMP/Dockerfile"
+          cat "$RUNNER_TEMP/Dockerfile"
+          docker build --tag pdlib-readme --file "$RUNNER_TEMP/Dockerfile" .
+
+      - name: Check that the extension is enabled
+        run: |
+          docker run --rm pdlib-readme php --ri pdlib
+          docker run --rm pdlib-readme \
+            php -r 'exit(dlib_vector_length([0, 0], [3, 4]) === 5.0 ? 0 : 1);'
 
   pie:
     name: PIE install (PHP ${{ matrix.php }} ${{ matrix.ts }})
@@ -134,13 +252,13 @@ jobs:
       - name: Install system libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libx11-dev libopenblas-dev liblapack-dev libjpeg-dev libpng-dev
+          sudo apt-get install -y pkg-config libopenblas-dev liblapack-dev libjpeg-dev libpng-dev
 
       - name: Restore cached dlib
         uses: actions/cache/restore@v5
         with:
           path: .dlib
-          key: dlib-v20.1-ubuntu-24.04-v1
+          key: dlib-v20.1-ubuntu-24.04-nogui-v1
           fail-on-cache-miss: true
 
       - name: Download PIE

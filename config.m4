@@ -12,7 +12,7 @@ dnl Make sure that the comment is aligned:
 
 if test "$PHP_PDLIB" != "no"; then
   PHP_REQUIRE_CXX()
-  PHP_ADD_LIBRARY(stdc++, 1, PDLIB_SHARED_LIBADD)
+  dnl The C++ compiler links its own standard library (libstdc++ or libc++).
   PHP_SUBST(PDLIB_SHARED_LIBADD)
 
   pdlib_src_files="pdlib.cc \
@@ -53,7 +53,7 @@ fi
 
 AC_CONFIG_COMMANDS_POST([
   echo ""
-  echo "Build configuration for PDlib v1.2.1 done correctly."
+  echo "Build configuration for PDlib v1.3.0 done correctly."
   echo ""
   echo "  dlib version: $LIBDLIB_VERSON"
   echo ""

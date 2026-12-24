@@ -7,4 +7,4 @@ Just test php extension version
 var_dump(phpversion('pdlib'));
 ?>
 --EXPECT--
-string(5) "1.2.1"
+string(5) "1.3.0"
