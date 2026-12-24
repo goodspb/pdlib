@@ -18,7 +18,7 @@ Supported: PHP 7.4+ and dlib 19.13+. CI covers PHP 7.4 to 8.5 with dlib 19.24 an
 - `config.m4`: build configuration for Linux, macOS and BSD
 - `.github/workflows/tests.yml`: CI; `.github/build-dlib.sh` and `.github/run-tests.sh` are the scripts its jobs share
 
-`config.w32`, `CMakeLists.txt` and `.travis.yml` are outdated and not used to build or test.
+`CMakeLists.txt` only helps IDEs such as CLion index the code. It does not build the extension.
 
 ## Build
 
