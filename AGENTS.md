@@ -6,7 +6,7 @@ Guidance for coding agents working in this repository.
 
 pdlib is a PHP extension, written in C++17, that exposes parts of [dlib](https://github.com/davisking/dlib): face detection, face landmarks, 128D face descriptors, chinese whispers clustering and vector distance. Many users run it for face recognition in Nextcloud, so keep the PHP API backward compatible.
 
-Supported: PHP 7.4+ and dlib 19.13+. CI covers PHP 7.4 to 8.5 with dlib 19.24 and 20.1.
+Supported: PHP 7.4+ and dlib 19.13+. CI covers PHP 7.4 to 8.5 with dlib 19.24 and 20.1, the dlib packages of Ubuntu, Debian and FreeBSD, and Alpine.
 
 ## Layout
 
@@ -16,7 +16,7 @@ Supported: PHP 7.4+ and dlib 19.13+. CI covers PHP 7.4 to 8.5 with dlib 19.24 an
 - `tests/*.phpt`: PHP tests
 - `composer.json`: package definition for [PIE](https://github.com/php/pie), the PHP extension installer
 - `config.m4`: build configuration for Linux, macOS and BSD
-- `.github/workflows/tests.yml`: CI
+- `.github/workflows/tests.yml`: CI; `.github/build-dlib.sh` and `.github/run-tests.sh` are the scripts its jobs share
 
 `config.w32`, `CMakeLists.txt` and `.travis.yml` are outdated and not used to build or test.
 
@@ -53,6 +53,7 @@ For a bug fix, add a `.phpt` test that fails without the fix. Tests that do not 
 PHP code must never be able to crash the process. In particular:
 
 - Validate array keys, types and ranges before use. `zend_hash_index_find()` returns `nullptr` for a missing key, and `Z_LVAL_P`/`Z_DVAL_P` do not check types.
+- Do not include dlib GUI headers (`gui_widgets.h`, `render_face_detections.h`); many dlib builds have no GUI support.
 - Use `zend_long`, not `long`, for `l` parameters.
 - Wrap dlib calls in `try`/`catch` and rethrow with `zend_throw_exception_ex()`. C++ exceptions must not reach the Zend engine.
 - A subclass may skip the parent constructor, so check the model pointer before using it.
