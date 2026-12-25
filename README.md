@@ -74,6 +74,10 @@ make
 sudo make install
 ```
 
+dlib built this way reads JPEG and PNG images. To read GIF images too, install `libgif-dev` (Ubuntu, Debian) or `giflib-dev` (Alpine) before you run `cmake`.
+
+The `libdlib-dev` package from Ubuntu and Debian has no GIF support. If you need it, build dlib from source, or convert your images to JPEG or PNG first.
+
 ## Step 2: Install pdlib
 
 ### Install the build tools

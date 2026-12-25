@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   test:
-    name: PHP ${{ matrix.php }} / dlib ${{ matrix.dlib }}
+    name: PHP ${{ matrix.php }} / dlib ${{ matrix.dlib }}${{ matrix.gif && ' with GIF' || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -24,6 +24,10 @@ jobs:
             dlib: 'v19.24'
           - php: '8.5'
             dlib: 'v19.24.9'
+          # Adds GIF support to the existing PHP 8.4 job.
+          - php: '8.4'
+            dlib: 'v20.1'
+            gif: true
     env:
       DLIB_PREFIX: ${{ github.workspace }}/.dlib
       PKG_CONFIG_PATH: ${{ github.workspace }}/.dlib/lib/pkgconfig
@@ -40,14 +44,15 @@ jobs:
       - name: Install system libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake pkg-config libopenblas-dev liblapack-dev libjpeg-dev libpng-dev
+          sudo apt-get install -y cmake pkg-config libopenblas-dev liblapack-dev libjpeg-dev libpng-dev \
+            ${{ matrix.gif && 'libgif-dev' || '' }}
 
       - name: Restore cached dlib
         id: dlib
         uses: actions/cache/restore@v5
         with:
           path: .dlib
-          key: dlib-${{ matrix.dlib }}-ubuntu-24.04-nogui-v1
+          key: dlib-${{ matrix.dlib }}-ubuntu-24.04-nogui${{ matrix.gif && '-gif' || '' }}-v1
 
       - name: Build dlib
         if: steps.dlib.outputs.cache-hit != 'true'
@@ -75,6 +80,14 @@ jobs:
 
       - name: Run tests
         run: .github/run-tests.sh
+
+      # dlib_face_detection() returns false if the image cannot be read.
+      - name: Read a GIF image
+        if: matrix.gif
+        run: |
+          echo R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7 | base64 -d > "$RUNNER_TEMP/pixel.gif"
+          php -d extension="$PWD/modules/pdlib.so" \
+            -r 'exit(dlib_face_detection($argv[1]) === [] ? 0 : 1);' "$RUNNER_TEMP/pixel.gif"
 
   distro:
     name: ${{ matrix.image }} (distribution packages)

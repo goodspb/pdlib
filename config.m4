@@ -45,6 +45,19 @@ if test "$PHP_PDLIB" != "no"; then
   fi
 
   PHP_EVAL_LIBLINE($LIBDLIB_LIBDIR, PDLIB_SHARED_LIBADD)
+
+  dnl dlib reads GIF files in a header, so pdlib itself has to link giflib.
+  dnl pkg-config returns giflib as a full path, which PHP_EVAL_LIBLINE and
+  dnl libtool ignore. Append the path so that it is searched after dlib's.
+  for pdlib_lib in $LIBDLIB_LIBDIR; do
+    case $pdlib_lib in
+      */libgif.*[)]
+        pdlib_dir=`dirname "$pdlib_lib"`
+        PDLIB_SHARED_LIBADD="$PDLIB_SHARED_LIBADD ${ld_runpath_switch:+$ld_runpath_switch$pdlib_dir} -L$pdlib_dir -lgif"
+      ;;
+    esac
+  done
+
   PHP_EVAL_INCLINE($LIBDLIB_CFLAGS)
 
   dnl using C++17 (required by dlib 20.1+)
